@@ -243,19 +243,11 @@ async function enhanceWithGemini(prompt) {
         'x-goog-api-key': config.apiKey
       },
       body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: prompt
-              }
-            ]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 1000,
-        }
+        contents: [{
+          parts: [{
+            text: prompt
+          }]
+        }]
       }),
     });
 
@@ -265,7 +257,32 @@ async function enhanceWithGemini(prompt) {
     }
 
     const data = await response.json();
-    return data.candidates[0].content.parts[0].text;
+    console.log('Gemini API response:', JSON.stringify(data, null, 2));
+
+    // 检查是否出现了任何错误状态
+    if (data.promptFeedback?.blockReason) {
+      throw new Error(`Content blocked: ${data.promptFeedback.blockReason}`);
+    }
+
+    // 检查candidates数组
+    if (!data.candidates || data.candidates.length === 0) {
+      throw new Error('No response generated from Gemini API');
+    }
+
+    // 检查finish reason
+    if (data.candidates[0].finishReason === 'RECITATION') {
+      throw new Error('Response blocked due to content safety');
+    }
+
+    // 从candidates中提取text内容
+    const candidateContent = data.candidates[0].content;
+    if (!candidateContent.text && candidateContent.parts && candidateContent.parts.length > 0) {
+      return candidateContent.parts[0].text;
+    } else if (candidateContent.text) {
+      return candidateContent.text;
+    }
+
+    throw new Error('No valid text content in response');
   } catch (error) {
     console.error('Gemini API error:', error);
     throw new Error(`Failed to enhance text with Gemini. Error: ${error.message}`);
